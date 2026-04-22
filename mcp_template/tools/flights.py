@@ -46,7 +46,7 @@ def register_flights(mcp: FastMCP) -> None:
         origin: str | None = None,
         destination: str | None = None,
     ) -> FlightResult:
-        """Search for available flights. Optionally filter by origin and/or destination airport code (e.g. ATL, MIA, DFW, IAH, CLT)."""
+        """Search for available flights. Optionally filter by origin and/or destination (e.g. ATL, MIA). For one flight's extras use get_flight_details; for seat grid use get_seat_map."""
         results = list(rows)
 
         if origin:

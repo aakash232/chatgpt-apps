@@ -3,179 +3,334 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Southern Airways Flights</title>
+<title>Southern Airways</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 16px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-         background: #0f172a; color: #e2e8f0; padding: 16px; font-size: 14px; }
-  h2 { font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #f8fafc; }
+         background: #0f172a; color: #e2e8f0; padding: 12px; font-size: 14px; }
+  .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .back { background: #334155; color: #f8fafc; border: 0; border-radius: 6px; padding: 8px 12px; font-size: 13px; cursor: pointer; }
+  .back:disabled { opacity: 0.4; cursor: default; }
+  h2 { font-size: 15px; font-weight: 600; color: #f8fafc; flex: 1; }
   table { width: 100%; border-collapse: collapse; }
-  thead th { background: #1e293b; color: #94a3b8; font-weight: 600;
-             text-transform: uppercase; font-size: 11px; letter-spacing: .05em;
-             padding: 8px 12px; text-align: left; border-bottom: 1px solid #334155; }
-  tbody tr { border-bottom: 1px solid #1e293b; transition: background .15s; }
+  thead th { background: #1e293b; color: #94a3b8; font-weight: 600; font-size: 11px;
+             text-transform: uppercase; padding: 8px 10px; text-align: left; border-bottom: 1px solid #334155; }
+  tbody tr { border-bottom: 1px solid #1e293b; cursor: pointer; }
   tbody tr:hover { background: #1e293b; }
-  td { padding: 10px 12px; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 9999px;
-           font-size: 11px; font-weight: 600; }
-  .badge-on-time  { background: #14532d; color: #4ade80; }
-  .badge-delayed  { background: #78350f; color: #fbbf24; }
-  .badge-cancelled{ background: #7f1d1d; color: #f87171; }
+  td { padding: 8px 10px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; }
+  .badge-on-time { background: #14532d; color: #4ade80; }
+  .badge-delayed { background: #78350f; color: #fbbf24; }
+  .badge-cancelled { background: #7f1d1d; color: #f87171; }
   .route { font-weight: 600; color: #f8fafc; }
   .price { font-weight: 600; color: #4ade80; }
-  .empty { text-align: center; padding: 32px; color: #64748b; }
-  .loading { text-align: center; padding: 32px; color: #64748b; }
-  .count { font-size: 12px; color: #64748b; margin-bottom: 10px; }
-  tr.flight-row { cursor: pointer; }
-  tr.flight-row.selected { background: #334155 !important; }
-  .detail-panel {
-    margin-top: 12px; padding: 14px 16px; border-radius: 8px;
-    background: #1e293b; border: 1px solid #334155; font-size: 13px;
-  }
-  .detail-panel h3 { font-size: 13px; font-weight: 600; color: #94a3b8; margin-bottom: 10px; }
-  .detail-panel dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; }
-  .detail-panel dt { color: #64748b; }
-  .detail-panel dd { color: #f8fafc; margin: 0; }
-  .hint { font-size: 11px; color: #64748b; margin-top: 8px; }
+  .empty, .loading, .err { text-align: center; padding: 24px; color: #64748b; }
+  .err { color: #f87171; }
+  .count { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+  .dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
+  .dl dt { color: #64748b; }
+  .dl dd { margin: 0; color: #f8fafc; }
+  .btn { background: #2563eb; color: #fff; border: 0; border-radius: 6px; padding: 10px 14px; font-size: 13px; cursor: pointer; margin-top: 12px; }
+  .btn.secondary { background: #334155; }
+  .seat-wrap { overflow-x: auto; margin-top: 8px; }
+  .seat-grid { display: inline-grid; gap: 4px; align-items: center; }
+  .seat-grid .hdr { font-size: 10px; color: #64748b; text-align: center; }
+  .seat-grid .rnum { font-size: 11px; color: #94a3b8; padding-right: 6px; text-align: right; }
+  .seat { width: 28px; height: 28px; border-radius: 4px; border: 1px solid #475569; font-size: 10px; cursor: pointer; padding: 0; }
+  .seat.first { background: #4c1d95; color: #e9d5ff; }
+  .seat.economy_plus { background: #1e3a5f; color: #93c5fd; }
+  .seat.economy { background: #1e293b; color: #cbd5e1; }
+  .seat.occupied, .seat.blocked { background: #334155; color: #64748b; cursor: not-allowed; }
+  .seat.selected { outline: 2px solid #4ade80; }
+  .aisle { width: 12px; }
+  .legend { font-size: 11px; color: #64748b; margin-top: 10px; }
+  .footer { margin-top: 12px; padding-top: 10px; border-top: 1px solid #334155; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 </style>
 </head>
 <body>
-<h2>✈️ Southern Airways v3</h2>
-<div id="app"><div class="loading">Loading flights…</div></div>
+<div class="bar">
+  <button type="button" class="back" id="btnBack" disabled>Back</button>
+  <h2 id="title">✈️ Southern Airways</h2>
+</div>
+<div id="app"><div class="loading">Loading…</div></div>
 
 <script>
-let currentData = null;
-let selectedFlightNumber = null;
+const state = {
+  view: 'list',
+  listData: null,
+  details: null,
+  seatMap: null,
+  fn: null,
+  loading: false,
+  err: null,
+  pendingSeat: null,
+};
+const pendingRpc = new Map();
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
 
 function statusBadge(s) {
   const cls = s === 'On Time' ? 'on-time' : s === 'Delayed' ? 'delayed' : 'cancelled';
-  return `<span class="badge badge-${cls}">${s}</span>`;
+  return `<span class="badge badge-${cls}">${escapeHtml(s)}</span>`;
 }
 
-function escapeHtml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function detailPanel(f) {
-  if (!f) return '';
-  const rows = [
-    ['Airline', f.airline],
-    ['Flight', f.flight_number],
-    ['Route', `${f.origin} → ${f.destination}`],
-    ['Departs', f.departure_time],
-    ['Arrives', f.arrival_time],
-    ['Status', f.status],
-    ['Price', `$${f.price}`],
-  ];
-  const dl = rows.map(([k, v]) =>
-    `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`
-  ).join('');
-  return `
-    <div class="detail-panel">
-      <h3>Flight details</h3>
-      <dl>${dl}</dl>
-      <p class="hint">Click the same row again to collapse.</p>
-    </div>`;
-}
-
-function render(data) {
-  const app = document.getElementById('app');
-  currentData = data;
-  const flights = data.flights || [];
-  if (!flights.length) {
-    selectedFlightNumber = null;
-    app.innerHTML = `<div class="empty">${escapeHtml(data.message || 'No flights found.')}</div>`;
+window.addEventListener('message', (e) => {
+  if (e.source !== window.parent) return;
+  const m = e.data;
+  if (!m || m.jsonrpc !== '2.0') return;
+  if (m.id != null && pendingRpc.has(m.id)) {
+    const p = pendingRpc.get(m.id);
+    pendingRpc.delete(m.id);
+    if (m.error) p.reject(m.error);
+    else p.resolve(m.result);
     return;
   }
-  const selected = selectedFlightNumber
-    ? flights.find((x) => x.flight_number === selectedFlightNumber)
-    : null;
-  if (!selected) selectedFlightNumber = null;
+  if (m.method === 'ui/notifications/tool-result') {
+    const data = m.params && m.params.structuredContent;
+    if (data && (data.flights !== undefined || data.message !== undefined)) applyList(data);
+  }
+}, { passive: true });
 
-  app.innerHTML = `
-    <div class="count">${flights.length} flight${flights.length !== 1 ? 's' : ''} found — click a row for details</div>
-    <table>
-      <thead>
-        <tr>
-          <th>Flight</th><th>Route</th><th>Departs</th><th>Arrives</th>
-          <th>Status</th><th>Price</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${flights.map(f => `
-          <tr class="flight-row${f.flight_number === selectedFlightNumber ? ' selected' : ''}" data-flight="${escapeHtml(f.flight_number)}">
-            <td>${escapeHtml(f.flight_number)}</td>
-            <td class="route">${escapeHtml(f.origin)} → ${escapeHtml(f.destination)}</td>
-            <td>${escapeHtml(f.departure_time)}</td>
-            <td>${escapeHtml(f.arrival_time)}</td>
-            <td>${statusBadge(f.status)}</td>
-            <td class="price">$${escapeHtml(f.price)}</td>
-          </tr>`).join('')}
-      </tbody>
-    </table>
-    ${selected ? detailPanel(selected) : ''}`;
-
+function unwrapResult(res) {
+  if (!res) return null;
+  if (res.structuredContent) return res.structuredContent;
+  if (res.content && res.content[0] && res.content[0].type === 'text') {
+    try { return JSON.parse(res.content[0].text); } catch (_) {}
+  }
+  return res;
 }
 
-document.getElementById('app').addEventListener('click', (e) => {
-  const tr = e.target.closest('tr.flight-row');
-  if (!tr || !currentData || !currentData.flights) return;
-  const fn = tr.getAttribute('data-flight');
-  if (!fn) return;
-  selectedFlightNumber = selectedFlightNumber === fn ? null : fn;
-  render(currentData);
-});
-
-/**
- * MCP Apps bridge (ChatGPT): JSON-RPC 2.0 over postMessage.
- * @see https://developers.openai.com/apps-sdk/build/chatgpt-ui
- */
-function applyStructuredContent(data) {
-  if (!data || typeof data !== 'object') return;
-  if (data.flights === undefined && data.message === undefined) return;
-  selectedFlightNumber = null;
-  render(data);
+async function callTool(name, args) {
+  if (window.openai && typeof window.openai.callTool === 'function') {
+    const raw = await window.openai.callTool(name, args);
+    return unwrapResult(raw);
+  }
+  const id = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    pendingRpc.set(id, {
+      resolve: (r) => resolve(unwrapResult(r)),
+      reject,
+    });
+    window.parent.postMessage(
+      { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } },
+      '*'
+    );
+    setTimeout(() => {
+      if (pendingRpc.has(id)) {
+        pendingRpc.delete(id);
+        reject(new Error('Tool call timeout'));
+      }
+    }, 45000);
+  });
 }
 
-window.addEventListener(
-  'message',
-  (event) => {
-    if (event.source !== window.parent) return;
-    const message = event.data;
-    if (!message || message.jsonrpc !== '2.0') return;
+function postUserMessage(text) {
+  window.parent.postMessage(
+    {
+      jsonrpc: '2.0',
+      method: 'ui/message',
+      params: {
+        role: 'user',
+        content: [{ type: 'text', text }],
+      },
+    },
+    '*'
+  );
+}
 
-    if (message.method === 'ui/notifications/tool-result') {
-      const toolResult = message.params;
-      const data = toolResult && toolResult.structuredContent;
-      applyStructuredContent(data);
+function setBack() {
+  const b = document.getElementById('btnBack');
+  b.disabled = state.view === 'list';
+  b.onclick = () => {
+    if (state.view === 'seatmap') {
+      state.view = 'details';
+      state.seatMap = null;
+      state.pendingSeat = null;
+    } else if (state.view === 'details') {
+      state.view = 'list';
+      state.details = null;
+      state.fn = null;
+    }
+    state.err = null;
+    paint();
+  };
+}
+
+function paint() {
+  setBack();
+  const app = document.getElementById('app');
+  const t = document.getElementById('title');
+  if (state.loading) {
+    app.innerHTML = '<div class="loading">Loading…</div>';
+    return;
+  }
+  if (state.err) {
+    app.innerHTML = `<div class="err">${escapeHtml(state.err)}</div><button class="btn" type="button" id="retry">Retry</button>`;
+    document.getElementById('retry').onclick = () => { state.err = null; paint(); };
+    return;
+  }
+
+  if (state.view === 'list' && state.listData) {
+    t.textContent = '✈️ Flights';
+    const flights = state.listData.flights || [];
+    if (!flights.length) {
+      app.innerHTML = `<div class="empty">${escapeHtml(state.listData.message || 'No flights.')}</div>`;
       return;
     }
+    app.innerHTML = `
+      <div class="count">${flights.length} flights — tap a row</div>
+      <table><thead><tr>
+        <th>Flight</th><th>Route</th><th>Dep</th><th>Arr</th><th>Status</th><th>Price</th>
+      </tr></thead><tbody>
+      ${flights.map((f) => `
+        <tr data-fn="${escapeHtml(f.flight_number)}">
+          <td>${escapeHtml(f.flight_number)}</td>
+          <td class="route">${escapeHtml(f.origin)} → ${escapeHtml(f.destination)}</td>
+          <td>${escapeHtml(f.departure_time)}</td>
+          <td>${escapeHtml(f.arrival_time)}</td>
+          <td>${statusBadge(f.status)}</td>
+          <td class="price">$${escapeHtml(f.price)}</td>
+        </tr>`).join('')}
+      </tbody></table>`;
+    app.querySelectorAll('tbody tr').forEach((tr) => {
+      tr.onclick = async () => {
+        const fn = tr.getAttribute('data-fn');
+        state.loading = true;
+        state.err = null;
+        paint();
+        try {
+          state.details = await callTool('get_flight_details', { flight_number: fn });
+          state.fn = fn;
+          state.view = 'details';
+        } catch (err) {
+          state.err = (err && err.message) || String(err);
+        }
+        state.loading = false;
+        paint();
+      };
+    });
+    return;
+  }
 
-    if (message.method === 'ui/notifications/tool-input') {
-      // Host may send tool args before result; optional UX (e.g. loading) could go here.
-      return;
+  if (state.view === 'details' && state.details) {
+    const d = state.details;
+    t.textContent = d.flight_number;
+    const am = (d.amenities || []).map((a) => escapeHtml(a)).join(', ');
+    app.innerHTML = `
+      <p style="margin-bottom:8px">${statusBadge(d.status)} <span class="price">$${escapeHtml(d.price)}</span></p>
+      <dl class="dl">
+        <dt>Route</dt><dd>${escapeHtml(d.origin)} → ${escapeHtml(d.destination)}</dd>
+        <dt>Times</dt><dd>${escapeHtml(d.departure_time)} – ${escapeHtml(d.arrival_time)}</dd>
+        <dt>Aircraft</dt><dd>${escapeHtml(d.aircraft)}</dd>
+        <dt>Duration</dt><dd>${escapeHtml(d.duration_min)} min</dd>
+        <dt>Gate</dt><dd>${escapeHtml(d.gate)} · T${escapeHtml(d.terminal)}</dd>
+        <dt>Baggage</dt><dd>${escapeHtml(d.baggage_allowance)}</dd>
+        <dt>Amenities</dt><dd>${am}</dd>
+      </dl>
+      <button type="button" class="btn" id="btnSeats">View seat map</button>`;
+    document.getElementById('btnSeats').onclick = async () => {
+      state.loading = true;
+      paint();
+      try {
+        state.seatMap = await callTool('get_seat_map', { flight_number: state.fn });
+        state.view = 'seatmap';
+        state.pendingSeat = null;
+      } catch (err) {
+        state.err = (err && err.message) || String(err);
+      }
+      state.loading = false;
+      paint();
+    };
+    return;
+  }
+
+  if (state.view === 'seatmap' && state.seatMap) {
+    t.textContent = 'Seats ' + state.seatMap.flight_number;
+    const cols = state.seatMap.columns || ['A', 'B', 'C', 'D', 'E', 'F'];
+    const byRow = {};
+    (state.seatMap.seats || []).forEach((s) => {
+      if (!byRow[s.row]) byRow[s.row] = {};
+      byRow[s.row][s.column] = s;
+    });
+    const left = cols.slice(0, 3);
+    const right = cols.slice(3);
+    const maxR = state.seatMap.rows || 24;
+    const gtc = '28px repeat(3,28px) 12px repeat(3,28px)';
+    let cells = ['<div></div>',
+      ...left.map((c) => `<div class="hdr">${escapeHtml(c)}</div>`),
+      '<div class="aisle"></div>',
+      ...right.map((c) => `<div class="hdr">${escapeHtml(c)}</div>`),
+    ].join('');
+    for (let r = 1; r <= maxR; r += 1) {
+      cells += `<div class="rnum">${r}</div>`;
+      for (const c of left) cells += seatCell(byRow[r] && byRow[r][c], r, c);
+      cells += '<div class="aisle"></div>';
+      for (const c of right) cells += seatCell(byRow[r] && byRow[r][c], r, c);
     }
-  },
-  { passive: true }
-);
+    const grid = `<div class="seat-grid" style="grid-template-columns:${gtc}">${cells}</div>`;
+    const sel = state.pendingSeat;
+    const footer = sel
+      ? `<div class="footer">
+          <span>Selected: <strong>${sel.row}${sel.column}</strong> (+$${sel.price_delta})</span>
+          <button type="button" class="btn" id="btnConfirm">Confirm in chat</button>
+        </div>`
+      : '<p class="legend">Tap an available seat, then confirm.</p>';
+    app.innerHTML = `<div class="seat-wrap">${grid}</div>
+      <p class="legend">Purple=First · Blue=Economy+ · Gray=Economy · Dark=taken</p>${footer}`;
+    app.querySelectorAll('button.seat').forEach((btn) => {
+      btn.onclick = () => {
+        const st = btn.getAttribute('data-st');
+        if (st !== 'available') return;
+        const row = parseInt(btn.getAttribute('data-row'), 10);
+        const col = btn.getAttribute('data-col');
+        const pd = parseInt(btn.getAttribute('data-pd'), 10) || 0;
+        state.pendingSeat = { row, column: col, price_delta: pd };
+        paint();
+      };
+    });
+    const cbtn = document.getElementById('btnConfirm');
+    if (cbtn) {
+      cbtn.onclick = () => {
+        const s = state.pendingSeat;
+        if (!s) return;
+        postUserMessage(`Please hold seat ${s.row}${s.column} on flight ${state.fn} for me.`);
+        state.pendingSeat = null;
+        paint();
+      };
+    }
+  }
+}
 
-// ChatGPT Apps SDK: toolOutput may be set before / without a separate postMessage.
-window.addEventListener(
-  'openai:set_globals',
-  (event) => {
-    const out = event.detail?.globals?.toolOutput ?? window.openai?.toolOutput;
-    applyStructuredContent(out);
-  },
-  { passive: true }
-);
+function seatCell(s, row, col) {
+  if (!s) return '<div></div>';
+  const cls = s.seat_class || 'economy';
+  const sel = state.pendingSeat && state.pendingSeat.row === row && state.pendingSeat.column === col ? ' selected' : '';
+  const dis = s.status !== 'available' ? ' disabled' : '';
+  return `<button type="button" class="seat ${cls} ${s.status}${sel}" data-row="${row}" data-col="${escapeHtml(col)}" data-st="${s.status}" data-pd="${s.price_delta}" ${dis}>${escapeHtml(col)}</button>`;
+}
 
-(function syncInitialToolOutput() {
+function applyList(data) {
+  state.listData = data;
+  state.view = 'list';
+  state.details = null;
+  state.seatMap = null;
+  state.fn = null;
+  state.err = null;
+  state.pendingSeat = null;
+  state.loading = false;
+  paint();
+}
+
+window.addEventListener('openai:set_globals', (event) => {
+  const out = event.detail?.globals?.toolOutput ?? window.openai?.toolOutput;
+  if (out && (out.flights !== undefined || out.message !== undefined)) applyList(out);
+}, { passive: true });
+
+(function init() {
   const out = window.openai && window.openai.toolOutput;
-  applyStructuredContent(out);
+  if (out && (out.flights !== undefined || out.message !== undefined)) applyList(out);
 })();
 </script>
 </body>
