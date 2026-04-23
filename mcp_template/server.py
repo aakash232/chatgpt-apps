@@ -7,7 +7,7 @@ from mcp_template.tools.registry import register_tools
 
 
 def build_mcp(host: str = "0.0.0.0", port: int = 8000) -> FastMCP:
-    mcp = FastMCP("flights", host=host, port=port)
+    mcp = FastMCP("equipment-rentals", host=host, port=port)
     register_tools(mcp)
     register_resources(mcp)
     return mcp

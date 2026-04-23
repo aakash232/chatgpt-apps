@@ -2,8 +2,8 @@
 
 from mcp.server.fastmcp import FastMCP
 
-from mcp_template.resources.flights_widget import register_flights_widget
+from mcp_template.resources.equipment_widgets import register_equipment_widgets
 
 
 def register_resources(mcp: FastMCP) -> None:
-    register_flights_widget(mcp)
+    register_equipment_widgets(mcp)

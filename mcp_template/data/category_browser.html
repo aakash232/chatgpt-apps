@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EquipmentShare — Browse by category</title>
+<style>
+  :root {
+    --eqs-orange: #F26722;
+    --eqs-ink: #1A1A1A;
+    --eqs-bg: #FFFFFF;
+    --eqs-surface: #F7F7F7;
+    --eqs-muted: #5C5C5C;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
+    background: var(--eqs-bg);
+    color: var(--eqs-ink);
+    padding: 14px 18px;
+    font-size: 14px;
+  }
+  h1 {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--eqs-ink);
+    margin-bottom: 2px;
+  }
+  .subtitle { font-size: 12px; color: var(--eqs-muted); margin-bottom: 12px; }
+  .list { list-style: none; padding: 0; }
+  .list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid #E8E8E8;
+  }
+  .list li:last-child { border-bottom: none; }
+  .cat { font-weight: 500; }
+  .count {
+    color: var(--eqs-orange);
+    font-size: 12px;
+    font-weight: 600;
+    min-width: 1.5rem;
+    text-align: right;
+  }
+  .chev {
+    color: var(--eqs-orange);
+    font-size: 10px;
+    margin-right: 8px;
+  }
+  .row { display: flex; align-items: center; flex: 1; }
+  .empty, .loading { text-align: center; padding: 32px; color: var(--eqs-muted); }
+  .total { font-size: 11px; color: var(--eqs-muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+  <h1>Browse by category</h1>
+  <p class="subtitle">Equipment rental categories (demo catalog)</p>
+  <div id="app"><div class="loading">Loading…</div></div>
+
+<script>
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function render(data) {
+  const app = document.getElementById('app');
+  if (!data || !data.categories || !data.categories.length) {
+    app.innerHTML = '<div class="empty">No category data.</div>';
+    return;
+  }
+  const tot = data.total_items != null ? data.total_items : 0;
+  const rows = data.categories.map(function (c) {
+    const n = c.count != null ? c.count : 0;
+    return '<li><span class="row"><span class="chev" aria-hidden="true">▶</span><span class="cat">'
+      + escapeHtml(c.name) + '</span></span><span class="count">' + n + '</span></li>';
+  }).join('');
+  app.innerHTML = '<ul class="list">' + rows + '</ul><p class="total">' + tot
+    + ' item' + (tot === 1 ? '' : 's') + ' in active demo catalog</p>';
+}
+
+function applyStructuredContent(data) {
+  if (!data || typeof data !== 'object') return;
+  if (data.categories === undefined && data.total_items === undefined) return;
+  render(data);
+}
+
+window.addEventListener(
+  'message',
+  (event) => {
+    if (event.source !== window.parent) return;
+    const message = event.data;
+    if (!message || message.jsonrpc !== '2.0') return;
+    if (message.method === 'ui/notifications/tool-result') {
+      const toolResult = message.params;
+      const d = toolResult && toolResult.structuredContent;
+      applyStructuredContent(d);
+    }
+  },
+  { passive: true }
+);
+
+window.addEventListener(
+  'openai:set_globals',
+  (event) => {
+    const out = event.detail && event.detail.globals
+      ? event.detail.globals.toolOutput
+      : (window.openai && window.openai.toolOutput);
+    applyStructuredContent(out);
+  },
+  { passive: true }
+);
+
+(function sync() {
+  const out = window.openai && window.openai.toolOutput;
+  applyStructuredContent(out);
+})();
+</script>
+</body>
+</html>

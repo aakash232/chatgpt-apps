@@ -1,6 +1,35 @@
-# Southern Airways — ChatGPT MCP App
+# Equipment rental — ChatGPT MCP App
 
-An MCP server that plugs into **ChatGPT Apps**. When a user asks about flights, ChatGPT calls the `get_flights` tool and renders a live flight table as an embedded widget inside the chat thread.
+An MCP server for **ChatGPT Apps** with an **EquipmentShare-style** equipment rental **browse and search** demo (mock catalog). Tools use natural language search over categories, brands, power source, height/capacity, and price to drive inline widgets in the thread.
+
+## Mock catalog demo
+
+**Tools**
+
+| Tool | Widget | Purpose |
+|------|--------|---------|
+| `list_categories` | `category_browser.html` | Categories with item counts |
+| `search_equipment` | `equipment_results.html` | Free-text + structured filters; card grid |
+| `get_equipment_details` | `equipment_detail.html` | Specs and daily / weekly / 4-week rates for one SKU |
+
+**Data and code**
+
+| Path | Role |
+|------|------|
+| `mcp_template/data/equipment.json` | Mock catalog |
+| `mcp_template/models/equipment.py` | Pydantic result models |
+| `mcp_template/utils/equipment_catalog.py` | Load, normalize, search/filter, row mapping |
+| `mcp_template/tools/equipment.py` | Tool registration |
+| `mcp_template/resources/equipment_widgets.py` | Three widget `ui://` resources + dev cache-bust |
+
+**Example prompts (with the connector enabled)**
+
+- “What equipment categories can I rent?”
+- “I need a 30ft electric scissor lift for indoor work, under $200 a day”
+- “Show me earthmoving: mini excavators and compact track loaders”
+- “Full details and rates for sku AWP-ELSC-32N”
+
+`list_categories` fills the browse-by-category list; `search_equipment` is the main search entry; `get_equipment_details` is for one line item after a result.
 
 ## Quick start
 
@@ -25,11 +54,10 @@ Then in ChatGPT: **Settings → Connectors → Add connector** → paste `https:
 ## How it works
 
 ```
-User asks ChatGPT about flights
-  → ChatGPT calls get_flights tool via MCP
-    → MCP server filters mock data, returns structuredContent
-      → ChatGPT renders widget.html as an iframe in the chat thread
-        → Widget displays a live flight table
+User asks about rental equipment
+  → ChatGPT calls list_categories / search_equipment / get_equipment_details via MCP
+    → Server returns structuredContent
+      → ChatGPT renders the linked HTML widget in the thread
 ```
 
 ---
@@ -41,10 +69,12 @@ User asks ChatGPT about flights
 | `run.py` | Entry point — starts the HTTP server |
 | `mcp_server.py` | Alternative entry (`python mcp_server.py --http`) |
 | `mcp_template/server.py` | FastMCP setup, tool + widget registration |
-| `mcp_template/tools/flights.py` | `get_flights` tool with typed output |
-| `mcp_template/tools/registry.py` | Wire tools here when you add more |
-| `mcp_template/data/flights.json` | Mock flight data |
-| `mcp_template/data/widget.html` | Iframe widget rendered inside ChatGPT |
+| `mcp_template/tools/equipment.py` | `list_categories`, `search_equipment`, `get_equipment_details` |
+| `mcp_template/tools/registry.py` | Wire tools when you add more |
+| `mcp_template/data/equipment.json` | Mock equipment catalog |
+| `mcp_template/data/category_browser.html` | Category list widget |
+| `mcp_template/data/equipment_results.html` | Search results (cards) |
+| `mcp_template/data/equipment_detail.html` | Detail + 3-tier rates |
 
 ---
 
@@ -84,25 +114,10 @@ def register_my_tool(mcp: FastMCP) -> None:
         return MyResult(items=[...], count=0)
 ```
 
-**2. Register it** in `mcp_template/tools/registry.py`:
+**2. Register it** in `mcp_template/tools/registry.py`.
 
-```python
-from mcp_template.tools.my_tool import register_my_tool
+**3. Add a widget** under `mcp_template/data/`. Listen for the tool's `structuredContent`.
 
-def register_tools(mcp):
-    register_my_tool(mcp)
-```
+**4. Register the widget** in `mcp_template/resources/` (see `equipment_widgets.py`).
 
-**3. Add a widget** at `mcp_template/data/my_widget.html`. Listen for the tool's `structuredContent`:
-
-```javascript
-window.addEventListener('message', (event) => {
-  if (event.data.type === 'mcp_update' && event.data.data) {
-    render(event.data.data);  // your MyResult dict
-  }
-});
-```
-
-**4. Register the widget** in `mcp_template/server.py` — copy the `@mcp.resource(...)` block and point it at your new HTML file.
-
-**5. Restart** `python run.py` — done.
+**5. Restart** `python run.py`.

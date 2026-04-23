@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EquipmentShare — Search results</title>
+<style>
+  :root {
+    --eqs-orange: #F26722;
+    --eqs-ink: #1A1A1A;
+    --eqs-bg: #FFFFFF;
+    --eqs-surface: #F7F7F7;
+    --eqs-muted: #5C5C5C;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
+    background: var(--eqs-bg);
+    color: var(--eqs-ink);
+    padding: 14px 18px;
+    font-size: 13px;
+  }
+  h1 {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--eqs-ink);
+    margin-bottom: 2px;
+  }
+  .meta { font-size: 12px; color: var(--eqs-muted); margin-bottom: 10px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+  @media (min-width: 521px) and (max-width: 720px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  .card {
+    border: 1px solid #E0E0E0;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #fff;
+    cursor: pointer;
+    transition: box-shadow 0.15s, border-color 0.15s;
+  }
+  .card:hover { box-shadow: 0 2px 12px rgba(0,0,0,0.08); border-color: #ccc; }
+  .card.selected { border-color: var(--eqs-orange); box-shadow: 0 0 0 2px rgba(242,103,34,0.25); }
+  .img-wrap { background: #fafafa; height: 120px; display: flex; align-items: center; justify-content: center; }
+  .img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .body { padding: 10px 10px 12px; }
+  .eyebrow { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.14em; color: var(--eqs-orange); margin-bottom: 4px; }
+  .title { font-size: 12px; font-weight: 800; line-height: 1.3; text-transform: uppercase; margin-bottom: 4px; }
+  .sub { font-size: 11px; color: var(--eqs-muted); margin-bottom: 6px; }
+  .rate { font-size: 14px; font-weight: 800; color: var(--eqs-ink); }
+  .rate span { font-size: 10px; font-weight: 600; color: var(--eqs-muted); }
+  .empty, .loading { text-align: center; padding: 32px; color: var(--eqs-muted); }
+  .drawer { margin-top: 12px; padding: 12px; background: var(--eqs-surface); border: 1px solid #E0E0E0; border-radius: 4px; }
+  .drawer h2 { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--eqs-muted); margin-bottom: 6px; }
+  .drawer p { font-size: 12px; line-height: 1.45; color: var(--eqs-ink); }
+  .drawer .hint { font-size: 10px; color: var(--eqs-muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+  <h1>Equipment search</h1>
+  <div class="meta" id="line"></div>
+  <div id="app"><div class="loading">Loading…</div></div>
+
+<script>
+let currentData = null;
+let selectedSku = null;
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function cardHtml(it) {
+  const ph = it.platform_height_ft != null
+    ? '<br/><span>Platform ~' + escapeHtml(String(it.platform_height_ft)) + ' ft</span>' : '';
+  return '<div class="card" data-sku="' + escapeHtml(it.sku) + '">'
+    + '<div class="img-wrap"><img src="' + escapeHtml(it.image_url) + '" alt="" loading="lazy"/></div>'
+    + '<div class="body">'
+    + '<div class="eyebrow">' + escapeHtml(it.tag || 'CORE SOLUTIONS') + '</div>'
+    + '<div class="title">' + escapeHtml(it.name) + '</div>'
+    + '<div class="sub">' + escapeHtml(it.brand) + ' · ' + escapeHtml(it.model) + ph + '</div>'
+    + '<div class="rate">$' + escapeHtml(String(it.daily_rate)) + ' <span>/ day</span></div>'
+    + '</div></div>';
+}
+
+function drawerFor(it) {
+  if (!it) return '';
+  return '<div class="drawer"><h2>Description</h2><p>' + escapeHtml(it.short_description)
+    + '</p><p class="hint">Ask ChatGPT to show full details for <strong>' + escapeHtml(it.sku) + '</strong>.</p></div>';
+}
+
+function render(data) {
+  const app = document.getElementById('app');
+  const line = document.getElementById('line');
+  currentData = data;
+  const items = (data && data.items) || [];
+  if (data && data.query) {
+    line.textContent = (items.length ? items.length + ' result' + (items.length === 1 ? '' : 's') : '0 results') + (data.query ? ' · “' + data.query + '”' : '');
+  } else {
+    line.textContent = (items.length ? items.length + ' result' + (items.length === 1 ? '' : 's') : 'No results');
+  }
+
+  if (data && data.message && !items.length) {
+    app.innerHTML = '<div class="empty">' + escapeHtml(data.message) + '</div>';
+    selectedSku = null;
+    return;
+  }
+  if (!items.length) {
+    app.innerHTML = '<div class="empty">No items to display.</div>';
+    return;
+  }
+
+  const selected = selectedSku ? items.find(function (x) { return x.sku === selectedSku; }) : null;
+  if (selected) {
+    /* keep selection if still in list */
+  } else {
+    selectedSku = null;
+  }
+
+  app.innerHTML = '<div class="grid">' + items.map(function (it) {
+    const extra = (selected && selected.sku === it.sku) ? ' selected' : '';
+    return cardHtml(it).replace('class="card"', 'class="card' + extra + '"');
+  }).join('') + '</div>' + drawerFor(selected);
+}
+
+function applyStructuredContent(data) {
+  if (!data || typeof data !== 'object') return;
+  if (data.items === undefined && data.message === undefined) return;
+  selectedSku = null;
+  render(data);
+}
+
+document.getElementById('app').addEventListener('click', function (e) {
+  const card = e.target.closest && e.target.closest('.card');
+  if (!card || !currentData || !currentData.items) return;
+  const sku = card.getAttribute('data-sku');
+  if (!sku) return;
+  selectedSku = (selectedSku === sku) ? null : sku;
+  render(currentData);
+});
+
+window.addEventListener(
+  'message',
+  (event) => {
+    if (event.source !== window.parent) return;
+    const message = event.data;
+    if (!message || message.jsonrpc !== '2.0') return;
+    if (message.method === 'ui/notifications/tool-result') {
+      const d = message.params && message.params.structuredContent;
+      applyStructuredContent(d);
+    }
+  },
+  { passive: true }
+);
+
+window.addEventListener(
+  'openai:set_globals',
+  (event) => {
+    const out = (event.detail && event.detail.globals) ? event.detail.globals.toolOutput
+      : (window.openai && window.openai.toolOutput);
+    applyStructuredContent(out);
+  },
+  { passive: true }
+);
+
+(function () {
+  const out = window.openai && window.openai.toolOutput;
+  applyStructuredContent(out);
+})();
+</script>
+</body>
+</html>

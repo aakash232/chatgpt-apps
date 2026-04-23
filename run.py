@@ -14,7 +14,9 @@ import sys
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Southern Airways MCP server for ChatGPT Apps")
+    parser = argparse.ArgumentParser(
+        description="MCP server for ChatGPT Apps (equipment rental / retail catalog demo)"
+    )
     parser.add_argument("--port", type=int, default=2091, help="HTTP port (default: 2091)")
     parser.add_argument("--no-reload", action="store_true", help="Disable hot reload")
     args = parser.parse_args()

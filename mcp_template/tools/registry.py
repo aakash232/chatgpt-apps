@@ -2,8 +2,8 @@
 
 from mcp.server.fastmcp import FastMCP
 
-from mcp_template.tools.flights import register_flights
+from mcp_template.tools.equipment import register_equipment
 
 
 def register_tools(mcp: FastMCP) -> None:
-    register_flights(mcp)
+    register_equipment(mcp)
