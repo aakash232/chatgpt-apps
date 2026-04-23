@@ -273,6 +273,76 @@ WIDGET_URI = f"ui://widget/flights.html?v={_CACHE_BUSTER}"
 
 ---
 
+## 16. Final routing solution: ditch the router entirely — use a view stack *(Apr 2026)*
+
+**Context:** Section 12 documented the pain: `BrowserRouter` breaks in blob/sandboxed iframes, `HashRouter` is better but still has replay-fights between the host and the user. After trying both, we landed on a simpler architecture that has **no router at all**.
+
+**The solution: React state as a view stack.**
+
+```
+useWidgetState()  (mcp_template/web/src/hooks/useOpenAI.ts)
+  └── stack: View[]          ← push/pop, no URL involved
+  └── isNavigating: useRef   ← mutex: blocks host replays during user-click
+  └── navigate(tool, args)   ← user click → callTool() → push result
+  └── handleMessage          ← GPT-driven: tool-result postMessage → replace stack (if not navigating)
+  └── handleSetGlobals       ← GPT-driven: openai:set_globals init → replace stack (if not navigating)
+
+NavigationContext.tsx
+  └── thin React context wrapper — exposes { current, canGoBack, navigate, back } to all views
+
+App.tsx → useNavigation() → renders current view
+```
+
+**Why this beats HashRouter for this class of widget:**
+
+| Concern | HashRouter | View Stack |
+|---------|-----------|------------|
+| Blob / opaque iframe URL | Hash updates work but host can still replay navigate | No URL mutation ever — immune |
+| Host replay race | Need fingerprint dedupe (section 12b) | `isNavigating` mutex — one flag, zero URL side-effects |
+| Back navigation | `history.back()` — host may intercept | `pop()` — pure React state, always works |
+| URL sharing / deep links | Possible via hash | Not applicable (widget = transient, not bookmarked) |
+| Bundle complexity | `react-router-dom` dep + Route table | ~60 lines in one hook |
+
+**The `isNavigating` mutex — the key insight:**
+
+`isNavigating` is a `useRef` (not state, so it never triggers a re-render). It is set to `true` the moment a user click fires `navigate()` and cleared in `finally`. While it is `true`, both `handleMessage` and `handleSetGlobals` are **early-returned** — the host cannot overwrite a user-initiated transition with a stale replay.
+
+```ts
+const navigate = async (toolName, args) => {
+  if (!window.openai?.callTool || isNavigating.current) return;
+  isNavigating.current = true;          // lock
+  try {
+    const res = await window.openai.callTool(toolName, args);
+    const view = detectView(res?.structuredContent);
+    if (view) push(view);
+  } catch { /* stay on current view */ }
+  finally { isNavigating.current = false; }  // unlock
+};
+```
+
+**Scale / reuse checklist for future projects:**
+
+1. Copy `useWidgetState` + `NavigationContext` verbatim — they are domain-agnostic.
+2. Update `detectView()` for the new tool output shapes (the only domain-specific part).
+3. Add a view type + component per screen — no route table, no path strings.
+4. If you need a "breadcrumb" (current depth), `stack.length` is sufficient.
+5. `canGoBack` (stack.length > 1) drives Back button visibility — no router history needed.
+
+**What this does NOT solve:**
+
+- **Deep links / shareable URLs** — there is no URL. For ChatGPT widgets this is correct (user can't copy an iframe URL anyway); for a standalone SPA deploy you'd want real routing.
+- **Scroll restoration** — you manage this yourself on push/pop if needed.
+- **Parallel views / tabs** — the stack is a single linear path. For branching navigation you'd extend to a tree; for now YAGNI.
+
+**Files that implement this pattern:**
+- `mcp_template/web/src/hooks/useOpenAI.ts` — `useWidgetState()`
+- `mcp_template/web/src/context/NavigationContext.tsx` — context wrapper
+- `mcp_template/web/src/App.tsx` — renders `current` view, no router
+
+**Takeaway:** For any MCP widget that runs in a ChatGPT-hosted iframe, **do not install a router**. A view stack + one mutex ref is the complete, portable solution. Copy the three files above as the navigation starter kit for every new project.
+
+---
+
 ## 13. Raw notes backlog (fill in as you debug)
 
 Copy these prompts into your Google Doc / scratch pad during incidents:

@@ -31,6 +31,8 @@ An MCP server for **ChatGPT Apps** with an **EquipmentShare-style** equipment re
 
 `list_categories` fills the browse-by-category list; `search_equipment` is the main search entry; `get_equipment_details` is for one line item after a result.
 
+**In-widget navigation (ChatGPT host):** In `category_browser.html`, clicking a category calls `search_equipment` via `window.openai.callTool` and swaps to a results grid in the same iframe; a card then calls `get_equipment_details` for the detail view; **Back** and the host back control use `history.pushState` / `popstate`. In `equipment_results.html`, clicking a card fetches details the same way. If `callTool` is unavailable, category rows are non-drillable and search results fall back to the inline drawer hint.
+
 ## Quick start
 
 ```bash
