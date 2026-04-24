@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   View,
   ListCategoriesResult,
-  SearchEquipmentResult,
-  EquipmentDetailsResult,
+  BrowseEquipmentResult,
+  EquipmentClassDetail,
 } from '../types';
 
 declare global {
@@ -28,10 +28,10 @@ function detectView(output: unknown): View | null {
     return { type: 'categories', data: o as unknown as ListCategoriesResult };
   }
   if ('items' in o && Array.isArray(o.items)) {
-    return { type: 'results', data: o as unknown as SearchEquipmentResult };
+    return { type: 'results', data: o as unknown as BrowseEquipmentResult };
   }
-  if ('sku' in o && 'specs' in o) {
-    return { type: 'detail', data: o as unknown as EquipmentDetailsResult };
+  if ('equipment_class_id' in o) {
+    return { type: 'detail', data: o as unknown as EquipmentClassDetail };
   }
   return null;
 }
@@ -44,8 +44,6 @@ export function useWidgetState() {
 
   const isNavigating = useRef(false);
 
-  // Log the full window.openai surface once on mount so we can see every
-  // available method/property — useful for debugging ui/message support.
   useEffect(() => {
     console.log('[openai bridge] window.openai =', window.openai);
     if (window.openai) {
@@ -116,7 +114,6 @@ export function useSendMessage() {
       return;
     }
 
-    // Fallback: raw JSON-RPC postMessage
     console.log('[ui/message] fallback postMessage');
     const payload = {
       jsonrpc: '2.0',

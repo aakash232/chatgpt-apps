@@ -1,68 +1,50 @@
-"""Pydantic models for equipment rental catalog tools (structured tool output)."""
+"""Pydantic models for equipment rental tools — shaped for the live EQS APIs."""
 
 from pydantic import BaseModel
 
 __all__ = [
     "CategoryInfo",
     "ListCategoriesResult",
-    "EquipmentSummary",
-    "SearchEquipmentResult",
-    "SpecEntry",
-    "EquipmentDetailsResult",
+    "EquipmentClassSummary",
+    "BrowseEquipmentResult",
+    "EquipmentClassDetail",
 ]
 
 
 class CategoryInfo(BaseModel):
+    id: str
     name: str
-    count: int
+    slug: str
+    image_url: str
+    description: str
+    solution_groups: list[str]
 
 
 class ListCategoriesResult(BaseModel):
     categories: list[CategoryInfo]
-    total_items: int
 
 
-class EquipmentSummary(BaseModel):
-    sku: str
+class EquipmentClassSummary(BaseModel):
+    equipment_class_id: int
     name: str
-    category: str
-    subcategory: str
-    brand: str
-    model: str
-    daily_rate: int
-    weekly_rate: int
-    monthly_rate: int
     image_url: str
-    short_description: str
-    tag: str
-    power_source: str | None = None
-    platform_height_ft: float | None = None
+    slug: str
+    category_name: str
+    category_name_hierarchy: list[str]
 
 
-class SearchEquipmentResult(BaseModel):
-    items: list[EquipmentSummary]
+class BrowseEquipmentResult(BaseModel):
+    items: list[EquipmentClassSummary]
     count: int
+    category_name: str
     message: str = ""
-    query: str = ""
 
 
-class SpecEntry(BaseModel):
-    key: str
-    value: str
-
-
-class EquipmentDetailsResult(BaseModel):
-    sku: str
+class EquipmentClassDetail(BaseModel):
+    equipment_class_id: int
     name: str
-    category: str
-    subcategory: str
-    brand: str
-    model: str
-    daily_rate: int
-    weekly_rate: int
-    monthly_rate: int
     image_url: str
-    short_description: str
-    key_features: list[str]
-    tag: str
-    specs: list[SpecEntry]
+    slug: str
+    category_name: str
+    category_name_hierarchy: list[str]
+    description: str

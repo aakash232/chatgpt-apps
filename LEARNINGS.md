@@ -343,6 +343,167 @@ const navigate = async (toolName, args) => {
 
 ---
 
+## 17. Single-URI SPA: fix the dual-render / iframe-reload glitch *(Apr 2026)*
+
+**Symptom:** Clicking a card called `window.openai.callTool('get_equipment_details', …)`. ChatGPT **both** rendered a new `equipment_detail.html` iframe in the chat **and** resolved the JS promise in the existing widget. The in-widget handler fired on a page that was simultaneously being replaced. Going Back left the results widget in a dead JS context — further clicks did nothing.
+
+**Root cause:** Each tool declared its own `resourceUri`. When a widget calls `callTool` on a tool with a **different** URI, ChatGPT spawns a new iframe for that URI. The promise still resolves in the old iframe, which may already be unloaded.
+
+**Fix:** Point **all** tools at the **same** `WIDGET_URI`. ChatGPT then updates the existing widget in-place rather than spawning a new one. The React view-stack (`useWidgetState`, §16) handles navigation internally — no iframe reload, no lost state.
+
+```python
+# All three tools share one constant
+meta={"ui": {"resourceUri": WIDGET_URI}}
+```
+
+**Takeaway:** If two tools share a widget, they must share a URI. One URI = one iframe = no reload race.
+
+---
+
+## 18. window.openai API takes objects, not primitives *(Apr 2026)*
+
+All ChatGPT bridge methods use **object arguments**, not plain strings:
+
+```js
+// WRONG                                    // CORRECT
+requestDisplayMode('fullscreen')            requestDisplayMode({ mode: 'fullscreen' })
+sendFollowUpMessage('some text')            sendFollowUpMessage({ prompt: 'some text' })
+```
+
+**Pattern:** When a bridge method does nothing silently, check the arg shape first. The SDK is consistent — every method takes a named-property object.
+
+**Type declarations to copy:**
+```ts
+requestDisplayMode?: (opts: { mode: string }) => Promise<void>;
+sendFollowUpMessage?: (opts: { prompt: string }) => Promise<void>;
+```
+
+---
+
+## 19. sendFollowUpMessage: three wrong attempts before the right signature *(Apr 2026)*
+
+**Attempt 1 — string arg, hidden behind existence check:**
+```js
+if (!window.openai?.sendFollowUpMessage) return null  // button vanished silently
+window.openai.sendFollowUpMessage(message)             // wrong arg shape — silent fail
+```
+The existence check caused the button to disappear before the host injected the method. Even when it rendered, the string arg was silently ignored.
+
+**Attempt 2 — raw postMessage:**
+```js
+window.parent.postMessage({ jsonrpc:'2.0', method:'ui/message', params:{role:'user', content:[{type:'text',text}]} }, '*')
+```
+Logs confirmed the message reached the host (both `parent` and `top` received it), but ChatGPT silently discarded it — likely requires session context that only `window.openai` wrappers carry.
+
+**Attempt 3 — correct:**
+```js
+await window.openai.sendFollowUpMessage({ prompt: text })
+```
+
+**Debugging sequence that worked:**
+1. Add `console.log('[openai bridge] keys =', Object.keys(window.openai))` in a `useEffect` on mount — reveals the full method list injected at runtime.
+2. Log the payload before postMessage to confirm the click fires.
+3. If logs fire but chat doesn't update, the arg shape is wrong — not the delivery mechanism.
+
+**Keep the raw postMessage as fallback** — some future host may process `ui/message` directly. Worth a few lines of dead code.
+
+---
+
+## 20. CSP: image CDN redirect blocked (picsum → fastly) *(Apr 2026)*
+
+**Symptom:** Equipment card images showed broken — console: `Loading the image 'https://fastly.picsum.photos/…' violates Content Security Policy`.
+
+**Why:** `picsum.photos` 302-redirects to `fastly.picsum.photos`. ChatGPT's base `img-src` CSP included `picsum.photos` but **not** `fastly.picsum.photos`. The browser follows the redirect and then blocks the final URL.
+
+**Two-pronged fix:**
+1. Add the CDN domain to Python `resourceDomains` (merged into ChatGPT's CSP):
+```python
+_CSP = {
+    "connectDomains": ["https://picsum.photos", "https://fastly.picsum.photos"],
+    "resourceDomains": ["https://picsum.photos", "https://fastly.picsum.photos"],
+}
+```
+2. SVG data-URI fallback via `onError` — always renders even if CSP or network fails:
+```tsx
+<img src={item.image_url} onError={e => {
+  (e.target as HTMLImageElement).src = makePlaceholder(item.category, item.sku)
+}} />
+```
+`makePlaceholder` generates a dark-gradient SVG with a category emoji, hue seeded from SKU hash — unique and consistent per item, zero external requests.
+
+**Takeaway:** Any image host that uses a CDN redirect needs **both** domains in `resourceDomains`. Always add an `onError` fallback — you don't control what ChatGPT's CSP allows in future versions.
+
+---
+
+## 21. Tool docstrings are prompt engineering, not just documentation *(Apr 2026)*
+
+**Problem:** The model's text responses repeated what the widget already showed — listing all equipment items, restating prices, narrating specs visible in the iframe.
+
+**Root cause:** A minimal docstring like `"Return full details for one catalog item."` gives the model no guidance on what to say *after* calling the tool. It defaults to summarising the data it got back.
+
+**Fix:** Structure every tool docstring with explicit model-behaviour sections:
+
+```python
+def get_equipment_details(sku: str) -> EquipmentDetailsResult:
+    """
+    Shows full specs, pricing, and features for a single piece of equipment in the widget.
+
+    WHEN TO CALL: User taps a card, asks about a specific SKU, or requests full details.
+
+    WIDGET ALREADY SHOWS: Hero image, SKU, daily/weekly/4-week rates, description,
+    spec table, key features — do not repeat any of this verbatim in your text.
+
+    YOUR TEXT RESPONSE (3-4 sentences max):
+    - Lead with the best use case for this machine.
+    - Mention one standout spec or feature.
+    - Give a brief pricing comment.
+    - Close with an action offer.
+    - Tone: trusted equipment advisor, not a spec sheet narrator.
+    """
+```
+
+**Sections that matter:**
+- `WHEN TO CALL` — prevents the wrong tool firing
+- `WIDGET ALREADY SHOWS` — the key line; prevents the model from duplicating widget content
+- `YOUR TEXT RESPONSE` — controls length, tone, and what to add beyond the widget
+
+**Caveat (from §6):** Docstrings influence but do not guarantee model behaviour. For critical orchestration, also add a sentence to the GPT App's system instructions.
+
+---
+
+## 22. Widget async actions: idle/sending/sent state machine *(Apr 2026)*
+
+When a widget button triggers an async host call (`sendFollowUpMessage`, `callTool`), the result appears elsewhere — in the chat below, or as an iframe update. The user has no visibility that anything happened.
+
+**Pattern:** Three-state button with `await`:
+
+```tsx
+type State = 'idle' | 'sending' | 'sent'
+
+const handleClick = async () => {
+  if (state !== 'idle') return          // idempotent — no double-fire
+  setState('sending')
+  try {
+    await sendMessage(message)          // await the host call
+    setState('sent')
+    setTimeout(() => setState('idle'), 5000)
+  } catch {
+    setState('idle')
+  }
+}
+```
+
+Labels per state:
+- `idle`: action label ("💬 Ask GPT about this equipment")
+- `sending`: "⏳ Sending…" — dimmed, disabled
+- `sent`: "✓ Sent — check the chat below ↓" — green, disabled, auto-resets after 5s
+
+**Why `await` matters:** The `sendFollowUpMessage` promise resolves when ChatGPT has accepted the message. The green confirmation state is real, not a fake optimistic timer.
+
+**Takeaway:** Any async widget action that produces visible output elsewhere needs this pattern. Without it users double-tap or assume nothing happened.
+
+---
+
 ## 13. Raw notes backlog (fill in as you debug)
 
 Copy these prompts into your Google Doc / scratch pad during incidents:

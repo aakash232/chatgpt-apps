@@ -1,60 +1,43 @@
 export interface CategoryInfo {
-  name: string;
-  count: number;
+  id: string
+  name: string
+  slug: string
+  image_url: string
+  description: string
+  solution_groups: string[]
 }
 
 export interface ListCategoriesResult {
-  categories: CategoryInfo[];
-  total_items: number;
+  categories: CategoryInfo[]
 }
 
-export interface EquipmentSummary {
-  sku: string;
-  name: string;
-  category: string;
-  subcategory: string;
-  brand: string;
-  model: string;
-  daily_rate: number;
-  weekly_rate: number;
-  monthly_rate: number;
-  image_url: string;
-  short_description: string;
-  tag: string;
-  power_source: string | null;
-  platform_height_ft: number | null;
+export interface EquipmentClassSummary {
+  equipment_class_id: number
+  name: string
+  image_url: string
+  slug: string
+  category_name: string
+  category_name_hierarchy: string[]
 }
 
-export interface SearchEquipmentResult {
-  items: EquipmentSummary[];
-  count: number;
-  message: string;
-  query: string;
+export interface BrowseEquipmentResult {
+  items: EquipmentClassSummary[]
+  count: number
+  category_name: string
+  message: string
 }
 
-export interface SpecEntry {
-  key: string;
-  value: string;
-}
-
-export interface EquipmentDetailsResult {
-  sku: string;
-  name: string;
-  category: string;
-  subcategory: string;
-  brand: string;
-  model: string;
-  daily_rate: number;
-  weekly_rate: number;
-  monthly_rate: number;
-  image_url: string;
-  short_description: string;
-  key_features: string[];
-  tag: string;
-  specs: SpecEntry[];
+export interface EquipmentClassDetail {
+  equipment_class_id: number
+  name: string
+  image_url: string
+  slug: string
+  category_name: string
+  category_name_hierarchy: string[]
+  description: string
 }
 
 export type View =
   | { type: 'categories'; data: ListCategoriesResult }
-  | { type: 'results'; data: SearchEquipmentResult }
-  | { type: 'detail'; data: EquipmentDetailsResult };
+  | { type: 'results';    data: BrowseEquipmentResult }
+  | { type: 'detail';     data: EquipmentClassDetail }

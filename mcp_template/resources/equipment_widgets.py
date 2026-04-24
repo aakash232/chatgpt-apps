@@ -17,8 +17,14 @@ _CACHE_BUSTER = str(int(time.time())) if _DEV_MODE else "1"
 WIDGET_URI = f"ui://widget/eqs/app.html?v={_CACHE_BUSTER}"
 
 _CSP = {
-    "connectDomains": ["https://picsum.photos", "https://fastly.picsum.photos"],
-    "resourceDomains": ["https://picsum.photos", "https://fastly.picsum.photos"],
+    "connectDomains": [
+        "https://cdn.prod.website-files.com",
+        "https://catalog-assets.rental.equipmentshare.com",
+    ],
+    "resourceDomains": [
+        "https://cdn.prod.website-files.com",
+        "https://catalog-assets.rental.equipmentshare.com",
+    ],
 }
 
 _WIDGET_UI_META = {
